@@ -1,6 +1,11 @@
 # Airflow 3 on LocalExecutor — the right call for a single-machine deployment.
-# One metadata DB (postgres), one warehouse DB (warehouse), scheduler,
-# api-server (UI on :8080), dag-processor, and a one-shot init container.
+# One metadata DB (postgres), scheduler, api-server (UI on :8080),
+# dag-processor, triggerer, and a one-shot init container.
+#
+# The data lives in a Starburst lakehouse, not here: dlt writes Parquet to S3
+# and Trino/Starburst is the only engine that touches it afterwards. Point the
+# TRINO_*/S3 env vars at your Starburst cluster, or for local development at
+# the lakehouse-elt-workshop compose stack (Trino + S3), on this machine.
 #
 # Usage: cp .env.example .env, edit it, then `just up`.
 
@@ -13,17 +18,21 @@ x-airflow-common: &airflow-common
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
-    # Credentials are injected as Airflow Connections via env vars — never in code.
-    AIRFLOW_CONN_WAREHOUSE: ${AIRFLOW_CONN_WAREHOUSE}
-    # dlt destination credentials (read by include/bridge_elt pipelines)
-    DESTINATION__POSTGRES__CREDENTIALS: ${DESTINATION__POSTGRES__CREDENTIALS}
-    # dbt reads its connection from these (see include/dbt/profiles.yml)
-    DBT_HOST: ${DBT_HOST:-warehouse}
-    DBT_PORT: ${DBT_PORT:-5432}
-    DBT_USER: ${DBT_USER}
-    DBT_PASSWORD: ${DBT_PASSWORD}
-    DBT_DBNAME: ${DBT_DBNAME}
-    DBT_SCHEMA: ${DBT_SCHEMA:-analytics}
+    # Starburst/Trino — read by dbt (include/dbt/profiles.yml) and by the
+    # Iceberg registration helper (include/bridge_elt/lakehouse.py).
+    TRINO_HOST: ${TRINO_HOST}
+    TRINO_PORT: ${TRINO_PORT:-8080}
+    TRINO_USER: ${TRINO_USER:-bridge-elt}
+    TRINO_PASSWORD: ${TRINO_PASSWORD:-}
+    TRINO_AUTH: ${TRINO_AUTH:-none}
+    TRINO_CATALOG: ${TRINO_CATALOG:-iceberg}
+    TRINO_SCHEMA: ${TRINO_SCHEMA:-analytics}
+    LAKEHOUSE_RAW_LOCATION: ${LAKEHOUSE_RAW_LOCATION:-}
+    # S3 staging area dlt writes Parquet into (dlt filesystem destination).
+    DESTINATION__FILESYSTEM__BUCKET_URL: ${DESTINATION__FILESYSTEM__BUCKET_URL}
+    DESTINATION__FILESYSTEM__CREDENTIALS__AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+    DESTINATION__FILESYSTEM__CREDENTIALS__AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    DESTINATION__FILESYSTEM__CREDENTIALS__ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
   volumes:
     # Mount code for development: edit locally, scheduler picks it up live.
     - ./dags:/opt/airflow/dags
@@ -46,25 +55,6 @@ services:
       - postgres-db-volume:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "airflow"]
-      interval: 10s
-      retries: 5
-      start_period: 5s
-    restart: always
-
-  # The warehouse dlt loads into and dbt transforms in. Swap for your real
-  # warehouse (Snowflake, BigQuery, ...) by changing credentials in .env.
-  warehouse:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: ${DBT_USER:-warehouse}
-      POSTGRES_PASSWORD: ${DBT_PASSWORD:-warehouse}
-      POSTGRES_DB: ${DBT_DBNAME:-warehouse}
-    ports:
-      - "5433:5432"
-    volumes:
-      - warehouse-db-volume:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "${DBT_USER:-warehouse}"]
       interval: 10s
       retries: 5
       start_period: 5s
@@ -149,4 +139,3 @@ services:
 
 volumes:
   postgres-db-volume:
-  warehouse-db-volume:

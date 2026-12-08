@@ -2,7 +2,9 @@
 version: 2
 sources:
 - name: raw_bridge
-  description: Raw tables loaded by dlt; shape defined by ber_central_schema.
+  description: Raw Iceberg tables loaded by dlt (Parquet on S3, registered via add_files); shape defined
+    by ber_central_schema.
+  database: '{{ env_var(''TRINO_CATALOG'', ''iceberg'') }}'
   schema: raw_bridge
   tables:
   - name: measurement

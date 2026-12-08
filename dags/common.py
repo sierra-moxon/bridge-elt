@@ -11,9 +11,8 @@ from airflow.sdk import Asset
 
 # Datasets/Assets used for DAG-to-DAG triggering: the producer DAG declares
 # one as an outlet on its final task; consumers use it as their schedule.
-RAW_EXAMPLE_ASSET = Asset("warehouse://raw/example")
-RAW_BRIDGE_ASSET = Asset("warehouse://raw/bridge")
-ANALYTICS_ASSET = Asset("warehouse://analytics")
+RAW_BRIDGE_ASSET = Asset("lakehouse://raw/bridge")
+ANALYTICS_ASSET = Asset("lakehouse://analytics")
 
 DBT_PROJECT_DIR = "/opt/airflow/include/dbt"
 

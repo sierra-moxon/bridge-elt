@@ -1,8 +1,9 @@
-"""EL: load BRIDGE measurements into the warehouse with dlt.
+"""EL: load BRIDGE measurements into the Starburst lakehouse with dlt.
 
-The dlt resource carries column hints generated from the ber_central_schema
-LinkML schema, so the raw_bridge.measurement table dlt creates matches the
-schema that also drives the dbt contracts and tests downstream.
+Two steps: dlt writes Parquet to S3 with column hints generated from the
+ber_central_schema LinkML schema, then the files are registered as Iceberg
+tables (CREATE OR REPLACE TABLE from LinkML-generated DDL + add_files). The
+same schema drives the dbt contracts and tests downstream.
 """
 
 from datetime import datetime
@@ -18,16 +19,22 @@ from common import DEFAULT_ARGS, RAW_BRIDGE_ASSET
     catchup=False,
     max_active_runs=1,
     default_args=DEFAULT_ARGS,
-    tags=["bridge", "dlt", "extract-load"],
+    tags=["bridge", "dlt", "extract-load", "lakehouse"],
 )
 def load_bridge():
-    @task(outlets=[RAW_BRIDGE_ASSET])
+    @task
     def run_dlt_load() -> str:
         from bridge_elt.pipelines import run_bridge_pipeline
 
         return run_bridge_pipeline()
 
-    run_dlt_load()
+    @task(outlets=[RAW_BRIDGE_ASSET])
+    def register_iceberg_tables() -> list[str]:
+        from bridge_elt.lakehouse import register_raw_tables
+
+        return register_raw_tables(dataset="raw_bridge")
+
+    run_dlt_load() >> register_iceberg_tables()
 
 
 load_bridge()

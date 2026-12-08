@@ -8,9 +8,12 @@ requires-python = ">=3.12,<3.13"
 # its official constraints file, NOT here, because Airflow pins a huge set of
 # transitive dependencies that would fight with ours.
 dependencies = [
-    "dlt[postgres]>=1.4",
+    # dlt writes Parquet to S3; Trino/Starburst is the only engine that
+    # touches data after load.
+    "dlt[s3,parquet]>=1.4",
     "dbt-core>=1.9",
-    "dbt-postgres>=1.9",
+    "dbt-trino>=1.9",
+    "trino>=0.330",
     "requests>=2.32",
     # The BRIDGE central LinkML schema — source of truth for destination tables.
     # A normal PyPI dependency; until the package is published to PyPI, uv

@@ -41,13 +41,13 @@ fmt:
     uv run ruff check --fix .
     uv run ruff format .
 
-# Run dbt models against the warehouse (inside the scheduler container)
+# Run dbt models against the lakehouse (inside the scheduler container)
 dbt-run:
-    docker compose exec airflow-scheduler bash -c "cd /opt/airflow/include/dbt && dbt run"
+    docker compose exec airflow-scheduler bash -c "cd /opt/airflow/include/dbt && dbt run --profiles-dir ."
 
 # Run dbt data-quality tests
 dbt-test:
-    docker compose exec airflow-scheduler bash -c "cd /opt/airflow/include/dbt && dbt test"
+    docker compose exec airflow-scheduler bash -c "cd /opt/airflow/include/dbt && dbt test --profiles-dir ."
 
 # Open a shell in the scheduler container
 shell:

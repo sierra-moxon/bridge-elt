@@ -9,10 +9,15 @@ source of truth for destination tables. From one ``SchemaView`` walk we generate
   relationships).
 - ``models/bridge/stg_<table>.sql`` + ``models/bridge/schema.yml`` — staging
   models with **enforced dbt contracts**, so the destination tables' column
-  sets and Postgres types come from the schema and cannot drift.
+  sets and Trino types come from the schema and cannot drift.
 - ``tests/generated/*.sql`` — singular tests for ``minimum_value`` /
   ``maximum_value`` bounds, regex ``pattern`` constraints, and class-level
   ``exactly_one_of`` / ``any_of`` required-slot conditions.
+
+It also provides the lakehouse-facing pieces used at load time: ``trino_ddl``
+(Iceberg ``CREATE OR REPLACE TABLE`` statements for the raw tables dlt's
+Parquet files are registered into) and ``dlt_columns`` (column hints so the
+Parquet dlt writes physically matches that DDL).
 
 Run via ``bridge-elt-codegen`` (console script) or ``just codegen``. Generated
 files are committed; CI's drift test fails if they fall out of date.
@@ -35,26 +40,27 @@ TABLES: dict[str, str] = {
     "Measurement": "measurement",
 }
 
-# The dlt dataset / Postgres schema the raw tables land in, and the dbt source name.
+# The dlt dataset / lakehouse schema the raw tables land in, and the dbt source name.
 SOURCE_NAME = "raw_bridge"
 
-# LinkML scalar ranges -> Postgres column types (for dbt contracts) and dlt
-# data types (for load-time column hints). Anything not listed resolves
-# through the type's `typeof` chain, and falls back to text.
-POSTGRES_TYPES = {
-    "string": "text",
+# LinkML scalar ranges -> Trino/Starburst column types (for dbt contracts and
+# the generated Iceberg DDL) and dlt data types (for load-time column hints).
+# Anything not listed resolves through the type's `typeof` chain, and falls
+# back to varchar/text.
+TRINO_TYPES = {
+    "string": "varchar",
     "integer": "bigint",
     "float": "real",
-    "double": "double precision",
-    "decimal": "numeric",
+    "double": "double",
+    "decimal": "decimal(38,9)",
     "boolean": "boolean",
     "date": "date",
-    "time": "time",
-    "datetime": "timestamp",
-    "uri": "text",
-    "curie": "text",
-    "uriorcurie": "text",
-    "ncname": "text",
+    "time": "time(6)",
+    "datetime": "timestamp(6)",
+    "uri": "varchar",
+    "curie": "varchar",
+    "uriorcurie": "varchar",
+    "ncname": "varchar",
 }
 DLT_TYPES = {
     "string": "text",
@@ -92,14 +98,27 @@ def storage_range(sv: SchemaView, slot) -> str:
         id_slot = sv.get_identifier_slot(rng)
         rng = (id_slot.range if id_slot else None) or "string"
     seen: set[str] = set()
-    while rng not in POSTGRES_TYPES and rng in sv.all_types() and rng not in seen:
+    while rng not in TRINO_TYPES and rng in sv.all_types() and rng not in seen:
         seen.add(rng)
         rng = sv.get_type(rng).typeof or "string"
-    return rng if rng in POSTGRES_TYPES else "string"
+    return rng if rng in TRINO_TYPES else "string"
 
 
-def postgres_type(sv: SchemaView, slot) -> str:
-    return POSTGRES_TYPES[storage_range(sv, slot)]
+def trino_type(sv: SchemaView, slot) -> str:
+    return TRINO_TYPES[storage_range(sv, slot)]
+
+
+def trino_ddl(sv: SchemaView, class_name: str, qualified_table: str) -> str:
+    """Iceberg CREATE OR REPLACE TABLE for a class's raw table. dlt's Parquet
+    files are registered into it with add_files, so columns must match the
+    dlt_columns hints — both derive from the same SchemaView walk."""
+    columns = ",\n".join(
+        f"    {slot.name} {trino_type(sv, slot)}" for slot in sv.class_induced_slots(class_name)
+    )
+    return (
+        f"CREATE OR REPLACE TABLE {qualified_table} (\n{columns}\n)\n"
+        "WITH (format = 'PARQUET', format_version = 2)"
+    )
 
 
 def dlt_columns(class_name: str, sv: SchemaView | None = None) -> dict[str, dict]:
@@ -165,7 +184,9 @@ def sources_yaml(sv: SchemaView) -> str:
         "sources": [
             {
                 "name": SOURCE_NAME,
-                "description": "Raw tables loaded by dlt; shape defined by ber_central_schema.",
+                "description": "Raw Iceberg tables loaded by dlt (Parquet on S3, registered "
+                "via add_files); shape defined by ber_central_schema.",
+                "database": "{{ env_var('TRINO_CATALOG', 'iceberg') }}",
                 "schema": SOURCE_NAME,
                 "tables": [
                     {
@@ -201,7 +222,7 @@ def staging_schema_yaml(sv: SchemaView) -> str:
                 "(contract enforced from ber_central_schema).",
                 "config": {"contract": {"enforced": True}},
                 "columns": [
-                    {"name": slot.name, "data_type": postgres_type(sv, slot)}
+                    {"name": slot.name, "data_type": trino_type(sv, slot)}
                     for slot in sv.class_induced_slots(class_name)
                 ],
             }
@@ -231,7 +252,8 @@ def singular_tests(sv: SchemaView, class_name: str, table: str) -> dict[str, str
             escaped = pattern.replace("'", "''")
             tests[f"pattern_{table}_{slot.name}"] = (
                 f"select *\nfrom {source_ref}\n"
-                f"where {slot.name} is not null and {slot.name} !~ '{escaped}'\n"
+                f"where {slot.name} is not null"
+                f" and not regexp_like({slot.name}, '{escaped}')\n"
             )
 
     cls = sv.get_class(class_name)

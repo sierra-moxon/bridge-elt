@@ -49,13 +49,22 @@ def test_dbt_column_tests_from_linkml_constraints(sv):
     assert set(sample_id["data_tests"]) >= {"unique", "not_null"}
 
 
+def test_trino_ddl_from_schema(sv):
+    ddl = cg.trino_ddl(sv, "Measurement", "iceberg.raw_bridge.measurement")
+    assert ddl.startswith("CREATE OR REPLACE TABLE iceberg.raw_bridge.measurement")
+    assert "numeric_value double" in ddl
+    assert "sample_size bigint" in ddl
+    assert "observed_time varchar" in ddl
+    assert "format = 'PARQUET'" in ddl
+
+
 def test_singular_tests_cover_ranges_patterns_and_conditions(sv):
     tests = cg.singular_tests(sv, "Measurement", "measurement")
     assert "standard_deviation < 0" in tests["range_measurement_standard_deviation"]
     assert "sample_size < 1" in tests["range_measurement_sample_size"]
-    # Slot-level and type-level patterns both generate regex tests.
-    assert "!~" in tests["pattern_measurement_observed_property"]
-    assert "!~" in tests["pattern_measurement_observed_time"]
+    # Slot-level and type-level patterns both generate regex tests (Trino SQL).
+    assert "regexp_like" in tests["pattern_measurement_observed_property"]
+    assert "regexp_like" in tests["pattern_measurement_observed_time"]
     # exactly_one_of: observed_property XOR property_label.
     assert "observed_property" in tests["exactly_one_of_measurement"]
     assert "!= 1" in tests["exactly_one_of_measurement"]
