@@ -3,8 +3,7 @@
 ELT into a **Starburst lakehouse**: **dlt** extracts and writes Parquet to S3,
 the files are registered as **Iceberg** tables, **dbt** (dbt-trino) transforms
 and tests them as SQL inside Starburst/Trino, **Airflow** orchestrates, and
-**Airflow Datasets/Assets** chain DAGs together (no Kafka needed until
-external systems push events faster than polling tolerates). Trino is the only
+**Airflow Datasets/Assets** chain DAGs together. Trino is the only
 engine that touches data after load.
 
 The **[BRIDGE central LinkML schema](https://github.com/doe-bridge/bridge-central-schema)
