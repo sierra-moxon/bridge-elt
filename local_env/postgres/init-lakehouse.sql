@@ -1,14 +1,10 @@
 -- Runs once, on first initialization of the postgres data volume
--- (docker-entrypoint-initdb.d). Creates the `lakehouse` database holding the
--- Iceberg JDBC catalog bookkeeping that the local Trino uses — separate from
--- Airflow's own metadata database. After `just nuke` it runs again fresh.
-CREATE DATABASE lakehouse OWNER airflow;
+-- (docker-entrypoint-initdb.d), connected to the `lakehouse` database.
+-- Creates the Iceberg JDBC catalog bookkeeping tables Trino requires.
+-- After `just nuke` it runs again fresh.
+CREATE SCHEMA IF NOT EXISTS iceberg_catalog;
 
-\connect lakehouse
-
-CREATE SCHEMA IF NOT EXISTS iceberg_catalog AUTHORIZATION airflow;
-
--- Iceberg JDBC catalog V1; Trino requires these tables to exist.
+-- Iceberg JDBC catalog V1.
 CREATE TABLE IF NOT EXISTS iceberg_catalog.iceberg_tables (
     catalog_name VARCHAR(255) NOT NULL,
     table_namespace VARCHAR(255) NOT NULL,
@@ -26,5 +22,3 @@ CREATE TABLE IF NOT EXISTS iceberg_catalog.iceberg_namespace_properties (
     property_value VARCHAR(1000),
     PRIMARY KEY (catalog_name, namespace, property_key)
 );
-
-GRANT ALL ON ALL TABLES IN SCHEMA iceberg_catalog TO airflow;

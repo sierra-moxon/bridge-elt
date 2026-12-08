@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # End-to-end test against the local lakehouse: start the stack, run the
-# load_bridge DAG, wait for the asset-triggered dbt_build_bridge DAG, assert
-# row counts in Trino. Run locally with `just integration`.
+# pipeline, assert row counts in Trino. Run locally with `just integration`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DC="docker compose --profile local-lakehouse"
-TIMEOUT=${INTEGRATION_TIMEOUT:-900}
+TIMEOUT=${INTEGRATION_TIMEOUT:-600}
 
 [ -f .env ] || cp .env.example .env
+set -a
+source .env
+set +a
 
-$DC up -d --build
+docker compose up -d
 
 wait_for() {
     local description=$1 deadline=$((SECONDS + TIMEOUT))
@@ -18,46 +19,27 @@ wait_for() {
     until "$@" >/dev/null 2>&1; do
         if ((SECONDS >= deadline)); then
             echo "TIMEOUT waiting for: ${description}" >&2
-            $DC ps >&2
+            docker compose ps >&2
             exit 1
         fi
-        sleep 10
+        sleep 5
     done
     echo "ok: ${description}"
 }
 
 service_healthy() {
-    [ "$($DC ps --format '{{.Health}}' "$1")" = "healthy" ]
+    [ "$(docker compose ps --format '{{.Health}}' "$1")" = "healthy" ]
 }
 
-for service in seaweedfs trino airflow-scheduler airflow-apiserver; do
+for service in postgres seaweedfs trino; do
     wait_for "${service} healthy" service_healthy "${service}"
 done
 
-airflow() {
-    $DC exec -T airflow-scheduler airflow "$@"
-}
-
-dag_succeeded() {
-    airflow dags list-runs "$1" --output plain 2>/dev/null | grep -q success
-}
-
-dag_registered() {
-    airflow dags details "$1"
-}
-
-wait_for "load_bridge parsed" dag_registered load_bridge
-wait_for "dbt_build_bridge parsed" dag_registered dbt_build_bridge
-
-airflow dags unpause load_bridge
-airflow dags unpause dbt_build_bridge
-airflow dags trigger load_bridge
-
-wait_for "load_bridge success" dag_succeeded load_bridge
-wait_for "dbt_build_bridge success" dag_succeeded dbt_build_bridge
+uv run bridge-elt-run
+echo "ok: bridge-elt-run"
 
 trino_count() {
-    $DC exec -T trino trino --output-format TSV --execute "SELECT count(*) FROM $1" | tr -d '[:space:]'
+    docker compose exec -T trino trino --output-format TSV --execute "SELECT count(*) FROM $1" | tr -d '[:space:]'
 }
 
 assert_count() {

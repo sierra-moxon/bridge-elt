@@ -1,12 +1,13 @@
-"""Tests for the LinkML -> dbt code generation. Plain pytest, no Airflow."""
+"""Tests for the LinkML -> dbt code generation."""
 
 from pathlib import Path
 
 import pytest
+
 from bridge_elt import schema_codegen as cg
 
 REPO_ROOT = Path(__file__).parent.parent
-DBT_DIR = REPO_ROOT / "include" / "dbt"
+DBT_DIR = REPO_ROOT / "dbt"
 
 
 @pytest.fixture(scope="module")

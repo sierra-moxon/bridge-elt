@@ -1,19 +1,17 @@
 # Ownership map — see docs/partner-onboarding.md for the layout this enforces.
 # Later rules win, so partner rules below override the platform defaults.
 
-# Platform group: shared utils, schema codegen, orchestration, compose stack,
-# and the common tests that always must pass.
+# Platform group: shared utils, schema codegen, compose stack, and the common
+# tests that always must pass.
 * @sierra-moxon
 
-# --- Partners: each partner's maintainers own their four folders. ---
+# --- Partners: each partner's maintainers own their three folders. ---
 # Add real GitHub handles when each partner integration starts, e.g.:
 #
-# /include/bridge_elt/partners/nmdc/   <mark's handle> <...>
-# /dags/partners/nmdc/                 <mark's handle> <...>
-# /include/dbt/models/partners/nmdc/   <mark's handle> <...>
-# /tests/partners/nmdc/                <mark's handle> <...>
+# /src/bridge_elt/partners/nmdc/   <mark's handle> <...>
+# /dbt/models/partners/nmdc/       <mark's handle> <...>
+# /tests/partners/nmdc/            <mark's handle> <...>
 #
-# /include/bridge_elt/partners/emsl/   <emsl handles>
-# /dags/partners/emsl/                 <emsl handles>
-# /include/dbt/models/partners/emsl/   <emsl handles>
-# /tests/partners/emsl/                <emsl handles>
+# /src/bridge_elt/partners/emsl/   <emsl handles>
+# /dbt/models/partners/emsl/       <emsl handles>
+# /tests/partners/emsl/            <emsl handles>

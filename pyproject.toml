@@ -1,16 +1,11 @@
 [project]
 name = "bridge-elt"
-version = "0.1.0"
-description = "ELT pipelines: dlt loads data in, dbt transforms it, Airflow orchestrates."
+version = "0.2.0"
+description = "ELT into a Starburst lakehouse: dlt loads, dbt transforms, the LinkML schema drives both."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# Airflow is installed in the Dockerfile with its constraints file, not here.
 dependencies = [
     "dlt[s3,parquet]>=1.4",
-    # pyarrow requires numpy>=2; the Airflow base image ships numpy 1.26 with
-    # pandas 2.1, whose binaries are incompatible with numpy 2 — pin both.
-    "numpy>=2",
-    "pandas>=2.2.2,<3",
     "dbt-core>=1.9",
     "dbt-trino>=1.9",
     "trino>=0.330",
@@ -22,12 +17,11 @@ dependencies = [
 ]
 
 [project.scripts]
+bridge-elt-run = "bridge_elt.run:main"
 bridge-elt-codegen = "bridge_elt.schema_codegen:main"
 
 [dependency-groups]
 dev = [
-    # For the DAG integrity test; pinned to the Dockerfile's Airflow.
-    "apache-airflow==3.1.0",
     "pytest>=8.3",
     "ruff>=0.8",
     "pre-commit>=4.0",
@@ -39,15 +33,14 @@ ber-central-schema = { git = "https://github.com/doe-bridge/bridge-central-schem
 
 [tool.uv]
 # libcst >1.8.6 ships no macOS x86_64 wheel, forcing a Rust build locally.
-# structlog 25.5 removed structlog.dev.Styles, which Airflow 3.1's logging imports.
-constraint-dependencies = ["libcst<=1.8.6", "structlog==25.4.0"]
+constraint-dependencies = ["libcst<=1.8.6"]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["include/bridge_elt"]
+packages = ["src/bridge_elt"]
 
 [tool.ruff]
 line-length = 100

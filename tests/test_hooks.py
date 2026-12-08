@@ -1,4 +1,4 @@
-"""Unit tests for the ingest hooks — plain pytest, no Airflow, no network."""
+"""Unit tests for the ingest hooks — no network."""
 
 import io
 import zipfile
@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import fsspec
 import pytest
+
 from bridge_elt.hooks import api_bolus, parsing, rest_api, s3_ingest
 
 # --- parsing ---------------------------------------------------------------

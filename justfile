@@ -1,42 +1,43 @@
-# Onboarding: cp .env.example .env, edit it, `just up`.
+# Onboarding: cp .env.example .env, edit it, `just up`, `just run`.
+
+set dotenv-load := true
 
 default:
     @just --list
 
-# Start Airflow (:8080) plus the local lakehouse: Trino (:8081), SeaweedFS S3
-# (:8333) and its file browser (:8889)
+# Start the local lakehouse: Trino (:8081), SeaweedFS S3 (:8333) + file browser (:8889)
 up:
-    docker compose --profile local-lakehouse up --build -d
-
-# Start Airflow only, against an external Starburst cluster (set TRINO_* in .env)
-up-external:
-    docker compose up --build -d
+    docker compose up -d
 
 # Stop the stack
 down:
-    docker compose --profile local-lakehouse down
+    docker compose down
 
-# Stop the stack and wipe all volumes (postgres, object store)
+# Stop the stack and wipe all volumes (catalog, object store)
 nuke:
-    docker compose --profile local-lakehouse down -v
+    docker compose down -v
 
 # Tail logs for every service
 logs:
     docker compose logs -f
 
-# Install the package + dev deps locally (uv-managed virtualenv)
+# Install the package + dev deps (uv-managed virtualenv)
 install:
     uv sync
 
+# Run the full pipeline: dlt load, Iceberg registration, codegen, dbt run + test
+run:
+    uv run bridge-elt-run
+
 # Regenerate dbt sources/contracts/tests from the ber_central_schema LinkML schema
 codegen:
-    uv run bridge-elt-codegen --dbt-dir include/dbt
+    uv run bridge-elt-codegen --dbt-dir dbt
 
-# Run unit tests + the DAG integrity test
+# Run unit tests
 test:
     uv run pytest -v
 
-# End-to-end test: start the local lakehouse, run both DAGs, assert row counts
+# End-to-end test: start the local lakehouse, run the pipeline, assert row counts
 integration:
     ./scripts/integration_test.sh
 
@@ -50,14 +51,10 @@ fmt:
     uv run ruff check --fix .
     uv run ruff format .
 
-# Run dbt models against the lakehouse (inside the scheduler container)
+# Run dbt models against the lakehouse
 dbt-run:
-    docker compose exec airflow-scheduler bash -c "cd /opt/airflow/include/dbt && dbt run --profiles-dir ."
+    uv run dbt run --project-dir dbt --profiles-dir dbt
 
 # Run dbt data-quality tests
 dbt-test:
-    docker compose exec airflow-scheduler bash -c "cd /opt/airflow/include/dbt && dbt test --profiles-dir ."
-
-# Open a shell in the scheduler container
-shell:
-    docker compose exec airflow-scheduler bash
+    uv run dbt test --project-dir dbt --profiles-dir dbt

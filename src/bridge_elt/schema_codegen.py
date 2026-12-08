@@ -300,7 +300,7 @@ def main() -> None:
     parser.add_argument(
         "--dbt-dir",
         type=Path,
-        default=Path(os.environ.get("DBT_PROJECT_DIR", "/opt/airflow/include/dbt")),
+        default=Path(os.environ.get("DBT_PROJECT_DIR", "dbt")),
         help="dbt project directory to write into",
     )
     args = parser.parse_args()

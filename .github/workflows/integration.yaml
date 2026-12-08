@@ -8,13 +8,18 @@ on:
 jobs:
   local-lakehouse:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
 
       - name: Run end-to-end test against the local lakehouse
         run: ./scripts/integration_test.sh
 
       - name: Dump logs on failure
         if: failure()
-        run: docker compose --profile local-lakehouse logs --tail 200
+        run: docker compose logs --tail 200

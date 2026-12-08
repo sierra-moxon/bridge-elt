@@ -6,7 +6,7 @@ LinkML-generated, contract-enforced tables (`measurement`, ...), never
 partner-shaped marts. What partners own is the **work of getting there**:
 
 - **T (their primary role):** partners are codeowners of the transform step —
-  the dbt models and DAG wiring that map their raw tables onto the BRIDGE
+  the dbt models and pipeline wiring that map their raw tables onto the BRIDGE
   schema classes. They know their data; we provide the target shape and the
   generated test suite that says when the mapping is right.
 - **E (helping hands):** partners co-write the extract from their source
@@ -23,7 +23,7 @@ BRIDGE tables ──(generated LinkML tests + contracts)──▶ ✓   [validat
 
 ## Ingest hooks (the E)
 
-`include/bridge_elt/hooks/` provides reusable extract patterns; a partner EL
+`src/bridge_elt/hooks/` provides reusable extract patterns; a partner EL
 pipeline is a few lines of wiring around one of them. Each is a dlt resource
 factory that lands raw rows, untouched, in `raw_<p>`:
 
@@ -53,9 +53,8 @@ A partner's pipeline spans the repo's three trees. For a partner `<p>`
 
 | Concern | Path | Owned by |
 | --- | --- | --- |
-| Extract wiring around the hooks | `include/bridge_elt/partners/<p>/` | partner maintainers |
-| DAGs (scheduling + wiring only) | `dags/partners/<p>/` | partner maintainers |
-| Transform: dbt models mapping raw_<p> → BRIDGE schema | `include/dbt/models/partners/<p>/` | partner maintainers |
+| Extract wiring around the hooks + pipeline entry point | `src/bridge_elt/partners/<p>/` | partner maintainers |
+| Transform: dbt models mapping raw_<p> → BRIDGE schema | `dbt/models/partners/<p>/` | partner maintainers |
 | Partner tests | `tests/partners/<p>/` | partner maintainers |
 | Hooks, schema codegen, generated tests, compose stack, common tests | everything else | platform group |
 
@@ -63,9 +62,10 @@ Ownership is enforced in `.github/CODEOWNERS`. Common tests at the root of
 `tests/` **always must pass** for every PR, whoever opens it; partner tests
 are owned and maintained by that partner's codeowners.
 
-The `dags/bridge/` pipeline is the reference implementation of the load →
-register → dbt build shape; partner DAGs copy it, swapping in their hook and
-their dbt selector (`--select source:raw_<p>+`).
+`src/bridge_elt/run.py` is the reference implementation of the load →
+register → dbt build shape; a partner entry point copies it, swapping in
+their hook and their dbt selector (`--select source:raw_<p>+`). Scheduling
+(cron, CI, or an orchestrator) is a platform concern, one line per pipeline.
 
 ## Why the contract matters
 
@@ -105,15 +105,14 @@ fail if undocumented.
 
 1. Agree the contract: which hook (S3 drop, API bolus, REST API — or
    schema-conformant delivery), which named tables/files, what cadence.
-   Record it in `include/bridge_elt/partners/<p>/README.md` or the package
+   Record it in `src/bridge_elt/partners/<p>/README.md` or the package
    docstring.
-2. Add the four `<p>` folders (copy an existing partner) and a CODEOWNERS
+2. Add the three `<p>` folders (copy an existing partner) and a CODEOWNERS
    entry naming the partner's GitHub handles.
 3. If the partner's data needs BRIDGE classes not generated yet, add them to
-   `TABLES` in `include/bridge_elt/schema_codegen.py` and run `just codegen`.
-4. **EL**: wire a hook into a dlt pipeline writing to `raw_<p>`, register the
-   Iceberg tables, emit a `lakehouse://raw/<p>` Dataset (copy
-   `dags/bridge/load_bridge.py`).
+   `TABLES` in `src/bridge_elt/schema_codegen.py` and run `just codegen`.
+4. **EL**: wire a hook into a dlt pipeline writing to `raw_<p>` and register
+   the Iceberg tables in an entry point (copy `src/bridge_elt/run.py`).
 5. **T** (partner-owned): dbt models under `models/partners/<p>/` mapping
    `source('raw_<p>', ...)` onto the BRIDGE schema tables; the generated
    contracts and tests are the acceptance criteria.
