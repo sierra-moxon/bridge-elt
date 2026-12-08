@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: raw_example
+    description: Raw tables loaded by the example_api dlt pipeline.
+    schema: raw_example
+    tables:
+      - name: posts
+      - name: users

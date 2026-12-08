@@ -1,0 +1,63 @@
+[project]
+name = "bridge-elt"
+version = "0.1.0"
+description = "ELT pipelines: dlt loads data in, dbt transforms it, Airflow orchestrates."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Keep this list minimal: Airflow itself is installed in the Dockerfile with
+# its official constraints file, NOT here, because Airflow pins a huge set of
+# transitive dependencies that would fight with ours.
+dependencies = [
+    "dlt[postgres]>=1.4",
+    "dbt-core>=1.9",
+    "dbt-postgres>=1.9",
+    "requests>=2.32",
+    # The BRIDGE central LinkML schema — source of truth for destination tables.
+    # A normal PyPI dependency; until the package is published to PyPI, uv
+    # resolves it from GitHub via [tool.uv.sources] below.
+    "ber-central-schema>=0.1",
+    "linkml-runtime>=1.9",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+# Regenerates the dbt sources/tests/contracts from the LinkML schema.
+bridge-elt-codegen = "bridge_elt.schema_codegen:main"
+
+[dependency-groups]
+dev = [
+    # Airflow is needed locally only for the DAG integrity test; in the
+    # containers it comes from the base image. Pinned to match the Dockerfile.
+    "apache-airflow==3.1.0",
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "pre-commit>=4.0",
+]
+
+[tool.uv.sources]
+# TODO: delete this section once ber-central-schema is published to PyPI.
+ber-central-schema = { git = "https://github.com/doe-bridge/bridge-central-schema.git" }
+
+[tool.uv]
+# libcst >1.8.6 ships no macOS x86_64 wheel, forcing a Rust build locally.
+# structlog 25.5 removed structlog.dev.Styles, which Airflow 3.1's logging imports.
+constraint-dependencies = ["libcst<=1.8.6", "structlog==25.4.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# The actual logic lives in include/bridge_elt — a real installable package,
+# importable and unit-testable without Airflow.
+packages = ["include/bridge_elt"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,152 @@
+# Airflow 3 on LocalExecutor — the right call for a single-machine deployment.
+# One metadata DB (postgres), one warehouse DB (warehouse), scheduler,
+# api-server (UI on :8080), dag-processor, and a one-shot init container.
+#
+# Usage: cp .env.example .env, edit it, then `just up`.
+
+x-airflow-common: &airflow-common
+  build: .
+  image: bridge-elt-airflow:latest
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
+    # Credentials are injected as Airflow Connections via env vars — never in code.
+    AIRFLOW_CONN_WAREHOUSE: ${AIRFLOW_CONN_WAREHOUSE}
+    # dlt destination credentials (read by include/bridge_elt pipelines)
+    DESTINATION__POSTGRES__CREDENTIALS: ${DESTINATION__POSTGRES__CREDENTIALS}
+    # dbt reads its connection from these (see include/dbt/profiles.yml)
+    DBT_HOST: ${DBT_HOST:-warehouse}
+    DBT_PORT: ${DBT_PORT:-5432}
+    DBT_USER: ${DBT_USER}
+    DBT_PASSWORD: ${DBT_PASSWORD}
+    DBT_DBNAME: ${DBT_DBNAME}
+    DBT_SCHEMA: ${DBT_SCHEMA:-analytics}
+  volumes:
+    # Mount code for development: edit locally, scheduler picks it up live.
+    - ./dags:/opt/airflow/dags
+    - ./plugins:/opt/airflow/plugins
+    - ./include:/opt/airflow/include
+    - ./logs:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on: &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  # The warehouse dlt loads into and dbt transforms in. Swap for your real
+  # warehouse (Snowflake, BigQuery, ...) by changing credentials in .env.
+  warehouse:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${DBT_USER:-warehouse}
+      POSTGRES_PASSWORD: ${DBT_PASSWORD:-warehouse}
+      POSTGRES_DB: ${DBT_DBNAME:-warehouse}
+    ports:
+      - "5433:5432"
+    volumes:
+      - warehouse-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${DBT_USER:-warehouse}"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/version"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob", "--hostname", "$${HOSTNAME}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-triggerer:
+    <<: *airflow-common
+    command: triggerer
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username "${_AIRFLOW_WWW_USER_USERNAME:-airflow}" \
+          --password "${_AIRFLOW_WWW_USER_PASSWORD:-airflow}" \
+          --firstname Admin --lastname User --role Admin \
+          --email admin@example.com || true
+    environment:
+      <<: *airflow-common-env
+
+volumes:
+  postgres-db-volume:
+  warehouse-db-volume:

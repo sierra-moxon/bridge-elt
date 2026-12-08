@@ -1,0 +1,28 @@
+# Secrets — .env.example documents every variable; the real .env stays local.
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+dist/
+
+# Airflow (runtime artifacts from the mounted volumes)
+logs/
+airflow.cfg
+webserver_config.py
+
+# dbt
+include/dbt/target/
+include/dbt/dbt_packages/
+include/dbt/logs/
+
+# dlt (local pipeline state/secrets)
+.dlt/secrets.toml
+~/.dlt/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.DS_Store
