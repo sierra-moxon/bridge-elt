@@ -1,6 +1,6 @@
 [project]
 name = "bridge-elt"
-version = "0.2.0"
+version = "0.3.0"
 description = "ELT into a Starburst lakehouse: dlt loads, dbt transforms, the LinkML schema drives both."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

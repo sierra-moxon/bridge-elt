@@ -5,7 +5,8 @@ the files are registered as **Iceberg** tables, and **dbt** (dbt-trino)
 transforms and tests them as SQL inside Starburst/Trino. Trino is the only
 engine that touches data after load. One entry point, `bridge-elt-run`, runs
 the whole pipeline; schedule it with cron, CI, or an orchestrator when there
-are enough pipelines to orchestrate.
+are enough pipelines to orchestrate. Everything runs in Docker: the `pipeline`
+image is both the dev environment and the deployable artifact.
 
 The **[BRIDGE central LinkML schema](https://github.com/doe-bridge/bridge-central-schema)
 is the source of truth for destination tables**: dlt column hints, Iceberg DDL,
@@ -22,32 +23,41 @@ the layout, CODEOWNERS model, and the data contract.
 
 ## Quick start
 
-Requirements: Docker (with compose), [uv](https://docs.astral.sh/uv/),
-[just](https://github.com/casey/just). No external lakehouse needed: compose
-bundles Trino and SeaweedFS (S3) with an Iceberg JDBC catalog. Pipeline code
-runs on the host in a uv-managed virtualenv; Docker only runs infrastructure.
+Requirements: Docker (with compose) and [just](https://github.com/casey/just).
+Nothing else — no Python, no uv on the host. No external lakehouse needed:
+compose bundles Trino and SeaweedFS (S3) with an Iceberg JDBC catalog, and the
+`pipeline` service runs all Python.
 
 ```sh
 cp .env.example .env   # defaults target the bundled local lakehouse
 just up                # start Trino + SeaweedFS + catalog Postgres
-just install           # uv sync
 just run               # dlt load → Iceberg registration → codegen → dbt run + test
 ```
 
 - Trino UI: <http://localhost:8081>
 - SeaweedFS file browser: <http://localhost:8889> (browse the Parquet/Iceberg files)
 
-For a Starburst cluster: skip `just up`, set `TRINO_HOST`, `TRINO_PORT`,
-`TRINO_PASSWORD`, `TRINO_AUTH=ldap` and the S3 vars in `.env`, then `just run`.
+For a Starburst cluster: skip `just up`, uncomment and set `TRINO_HOST`,
+`TRINO_PORT`, `TRINO_PASSWORD`, `TRINO_AUTH=ldap` and the S3 vars in `.env`,
+then `just run`.
 
-Day-to-day:
+Day-to-day (all in the pipeline container; `src/`, `dbt/`, and `tests/` are
+bind-mounted, so code edits apply without a rebuild — only dependency changes
+rebuild the image):
 
 ```sh
 just test         # unit tests
 just lint         # ruff check + format check
 just codegen      # regenerate dbt artifacts from the LinkML schema
 just integration  # end-to-end: stack up, pipeline run, row-count asserts
+just lock         # re-resolve uv.lock after editing pyproject.toml
+just shell        # bash inside the pipeline container
 ```
+
+For IDE autocomplete and debugging, either open the repo in the devcontainer
+(`.devcontainer/`, same image) or create an optional host virtualenv with
+`just install` (requires [uv](https://docs.astral.sh/uv/)); both use the same
+`uv.lock`.
 
 ## Layout
 
@@ -55,7 +65,9 @@ just integration  # end-to-end: stack up, pipeline run, row-count asserts
 bridge-elt/
 ├── pyproject.toml          # deps + ruff/pytest config
 ├── justfile                # up / run / test / lint / codegen / integration
-├── docker-compose.yaml     # local lakehouse: Trino + SeaweedFS + catalog Postgres
+├── Dockerfile              # the pipeline image: dev environment + deployable
+├── .devcontainer/          # IDE-in-container setup (same image)
+├── docker-compose.yaml     # local lakehouse + pipeline service
 ├── local_env/              # Trino catalog config + Iceberg catalog init SQL
 ├── .env.example            # all configuration, no real values
 ├── .github/CODEOWNERS      # platform group + per-partner ownership
@@ -111,8 +123,9 @@ To onboard another class, add it to `TABLES` in `schema_codegen.py` and rerun
 
 ## Principles
 
-- **One lock file, every environment.** `uv.lock` drives the local venv and
-  CI; there is no second dependency resolution to drift.
+- **One lock file, one image, every environment.** `uv.lock` drives the
+  pipeline image (`uv sync --frozen`); dev, CI, and deployment run the same
+  artifact, so there is no second dependency resolution to drift.
 - **Idempotent runs**: `write_disposition="replace"` in dlt plus
   `CREATE OR REPLACE TABLE` + `add_files` on registration — rerunning
   `bridge-elt-run` converges to the same state.

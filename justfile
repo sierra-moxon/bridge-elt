@@ -1,6 +1,7 @@
-# Onboarding: cp .env.example .env, edit it, `just up`, `just run`.
+# Onboarding: cp .env.example .env, `just up`, `just run`. Only Docker + just
+# needed; all Python runs in the pipeline container.
 
-set dotenv-load := true
+compose_run := "docker compose run --rm --build"
 
 default:
     @just --list
@@ -21,21 +22,21 @@ nuke:
 logs:
     docker compose logs -f
 
-# Install the package + dev deps (uv-managed virtualenv)
-install:
-    uv sync
+# Build the pipeline image
+build:
+    docker compose build pipeline
 
 # Run the full pipeline: dlt load, Iceberg registration, codegen, dbt run + test
 run:
-    uv run bridge-elt-run
-
-# Regenerate dbt sources/contracts/tests from the ber_central_schema LinkML schema
-codegen:
-    uv run bridge-elt-codegen --dbt-dir dbt
+    {{compose_run}} pipeline bridge-elt-run
 
 # Run unit tests
 test:
-    uv run pytest -v
+    {{compose_run}} --no-deps pipeline pytest -v
+
+# Regenerate dbt sources/contracts/tests from the ber_central_schema LinkML schema
+codegen:
+    {{compose_run}} --no-deps pipeline bridge-elt-codegen --dbt-dir dbt
 
 # End-to-end test: start the local lakehouse, run the pipeline, assert row counts
 integration:
@@ -43,18 +44,28 @@ integration:
 
 # Lint and check formatting
 lint:
-    uv run ruff check .
-    uv run ruff format --check .
+    {{compose_run}} --no-deps pipeline sh -c "ruff check . && ruff format --check ."
 
 # Auto-fix lint issues and reformat
 fmt:
-    uv run ruff check --fix .
-    uv run ruff format .
+    {{compose_run}} --no-deps pipeline sh -c "ruff check --fix . && ruff format ."
 
 # Run dbt models against the lakehouse
 dbt-run:
-    uv run dbt run --project-dir dbt --profiles-dir dbt
+    {{compose_run}} pipeline dbt run --project-dir dbt --profiles-dir dbt
 
 # Run dbt data-quality tests
 dbt-test:
-    uv run dbt test --project-dir dbt --profiles-dir dbt
+    {{compose_run}} pipeline dbt test --project-dir dbt --profiles-dir dbt
+
+# Re-resolve uv.lock after editing pyproject.toml (writes the host file)
+lock:
+    {{compose_run}} --no-deps pipeline uv lock
+
+# Shell inside the pipeline container
+shell:
+    {{compose_run}} pipeline bash
+
+# Optional host virtualenv, for IDE autocomplete/debugging (requires uv)
+install:
+    uv sync

@@ -1,0 +1,24 @@
+{
+    "name": "bridge-elt",
+    "build": {
+        "dockerfile": "../Dockerfile",
+        "context": ".."
+    },
+    "workspaceFolder": "/workspaces/bridge-elt",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/bridge-elt,type=bind",
+    "mounts": [
+        "source=bridge-elt-venv,target=/workspaces/bridge-elt/.venv,type=volume"
+    ],
+    "postCreateCommand": "uv sync --frozen",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "charliermarsh.ruff"
+            ],
+            "settings": {
+                "python.defaultInterpreterPath": "/workspaces/bridge-elt/.venv/bin/python"
+            }
+        }
+    }
+}

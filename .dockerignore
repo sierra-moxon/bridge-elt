@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+.DS_Store

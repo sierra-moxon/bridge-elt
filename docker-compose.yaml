@@ -1,11 +1,43 @@
-# Local lakehouse: Trino + SeaweedFS (S3) with an Iceberg JDBC catalog in
-# Postgres. Infrastructure only — pipeline code runs on the host (`just run`).
+# Local lakehouse (Trino + SeaweedFS S3 + an Iceberg JDBC catalog in Postgres)
+# plus the `pipeline` service: the bridge-elt image that runs the pipeline,
+# tests, and tooling. `just up` starts the lakehouse; `just run` / `just test`
+# use `docker compose run pipeline`.
 #
 # Usage: cp .env.example .env, edit it, then `just up`.
-# Against an external Starburst cluster, skip compose entirely and set the
-# TRINO_*/S3 vars in .env to the cluster.
+# Against an external Starburst cluster, skip `just up` and set the TRINO_*/S3
+# vars in .env to the cluster.
 
 services:
+  pipeline:
+    profiles: ["pipeline"]  # started by `docker compose run`, never by `up`
+    build: .
+    image: bridge-elt:latest
+    environment:
+      TRINO_HOST: ${TRINO_HOST:-trino}
+      TRINO_PORT: ${TRINO_PORT:-8080}
+      TRINO_USER: ${TRINO_USER:-bridge-elt}
+      TRINO_PASSWORD: ${TRINO_PASSWORD:-}
+      TRINO_AUTH: ${TRINO_AUTH:-none}
+      TRINO_CATALOG: ${TRINO_CATALOG:-iceberg}
+      TRINO_SCHEMA: ${TRINO_SCHEMA:-analytics}
+      LAKEHOUSE_RAW_LOCATION: ${LAKEHOUSE_RAW_LOCATION:-}
+      DESTINATION__FILESYSTEM__BUCKET_URL: ${DESTINATION__FILESYSTEM__BUCKET_URL:-s3://bridge-elt/raw}
+      DESTINATION__FILESYSTEM__CREDENTIALS__AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      DESTINATION__FILESYSTEM__CREDENTIALS__AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      DESTINATION__FILESYSTEM__CREDENTIALS__ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://seaweedfs:8333}
+      # SeaweedFS does not implement the newest AWS checksum headers.
+      AWS_REQUEST_CHECKSUM_CALCULATION: ${AWS_REQUEST_CHECKSUM_CALCULATION:-when_required}
+    volumes:
+      # Live code; rebuild only when pyproject.toml/uv.lock change.
+      - ./src:/app/src
+      - ./dbt:/app/dbt
+      - ./tests:/app/tests
+      - ./pyproject.toml:/app/pyproject.toml
+      - ./uv.lock:/app/uv.lock
+    depends_on:
+      trino:
+        condition: service_healthy
+
   # Iceberg JDBC catalog bookkeeping.
   postgres:
     image: postgres:16
@@ -56,7 +88,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       POSTGRES_PASSWORD: lakehouse
     ports:
-      - "127.0.0.1:${TRINO_PORT:-8081}:8080"
+      - "127.0.0.1:${TRINO_UI_PORT:-8081}:8080"
     volumes:
       - ./local_env/trino:/etc/trino:ro
     depends_on:

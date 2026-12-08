@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end test against the local lakehouse: start the stack, run the
-# pipeline, assert row counts in Trino. Run locally with `just integration`.
+# pipeline container, assert row counts in Trino. Run locally with
+# `just integration`. Requires only Docker.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TIMEOUT=${INTEGRATION_TIMEOUT:-600}
 
 [ -f .env ] || cp .env.example .env
-set -a
-source .env
-set +a
 
 docker compose up -d
 
@@ -35,7 +33,7 @@ for service in postgres seaweedfs trino; do
     wait_for "${service} healthy" service_healthy "${service}"
 done
 
-uv run bridge-elt-run
+docker compose run --rm --build pipeline bridge-elt-run
 echo "ok: bridge-elt-run"
 
 trino_count() {
