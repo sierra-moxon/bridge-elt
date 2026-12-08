@@ -13,10 +13,12 @@ dbt sources, column-level data tests, singular constraint tests, and enforced
 dbt contracts are all generated from it by `bridge-elt-codegen`, so load and
 transform cannot drift from the schema (see "Schema-first transform" below).
 
-Ingest work is organized **per partner** — see
-[docs/partner-onboarding.md](docs/partner-onboarding.md) for the layout,
-CODEOWNERS model, and the data contract (schema-conformant delivery vs
-named-tables handoff).
+Ingest work is organized **per partner**: every partner's data maps onto the
+central schema, with partners as codeowners of the transform step (and
+co-authors of the extract, via the reusable ingest hooks in
+`include/bridge_elt/hooks/` — S3 ingest bucket, zipped API bolus, paginated
+REST API). See [docs/partner-onboarding.md](docs/partner-onboarding.md) for
+the layout, CODEOWNERS model, and the data contract.
 
 ## Quick start
 
@@ -65,8 +67,9 @@ bridge-elt/
 │   └── partners/           # one folder per ingest partner (nmdc/, emsl/, ...)
 ├── include/
 │   ├── bridge_elt/         # a real installable package: the actual logic
+│   │   ├── hooks/          #   reusable ingest hooks: s3_ingest, api_bolus, rest_api
 │   │   ├── sources/        #   dlt sources, one module each
-│   │   ├── partners/       #   per-partner EL code, owned via CODEOWNERS
+│   │   ├── partners/       #   per-partner EL wiring, owned via CODEOWNERS
 │   │   ├── pipelines.py    #   pipeline runners called from DAG tasks
 │   │   ├── lakehouse.py    #   Trino: Iceberg DDL + add_files registration
 │   │   └── schema_codegen.py  # LinkML schema → DDL/dbt sources/tests/contracts
