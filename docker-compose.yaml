@@ -16,6 +16,8 @@ x-airflow-common: &airflow-common
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
+    # Shared across containers; tasks authenticate to the execution API with it.
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-dev-only-jwt-secret}
     # Read by dbt (include/dbt/profiles.yml) and bridge_elt/lakehouse.py.
     TRINO_HOST: ${TRINO_HOST}
     TRINO_PORT: ${TRINO_PORT:-8080}
@@ -71,8 +73,8 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       S3_BUCKET: bridge-elt
     ports:
-      - "127.0.0.1:8889:8888"   # file browser UI
-      - "127.0.0.1:8333:8333"   # S3 endpoint (for tools on the host)
+      - "127.0.0.1:${SEAWEEDFS_UI_PORT:-8889}:8888"   # file browser UI
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"   # S3 endpoint on the host
     volumes:
       - seaweed-data:/data
     healthcheck:
@@ -96,7 +98,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       POSTGRES_PASSWORD: airflow
     ports:
-      - "127.0.0.1:8081:8080"   # Trino UI/API on the host (8080 is Airflow's)
+      - "127.0.0.1:${TRINO_UI_PORT:-8081}:8080"   # Trino UI/API on the host
     volumes:
       - ./local_env/trino:/etc/trino:ro
     depends_on:
@@ -116,7 +118,7 @@ services:
     <<: *airflow-common
     command: api-server
     ports:
-      - "8080:8080"
+      - "${AIRFLOW_UI_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/version"]
       interval: 30s
@@ -133,7 +135,7 @@ services:
     <<: *airflow-common
     command: scheduler
     healthcheck:
-      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob", "--hostname", "$${HOSTNAME}"]
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
       interval: 30s
       timeout: 10s
       retries: 5

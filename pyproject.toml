@@ -7,6 +7,10 @@ requires-python = ">=3.12,<3.13"
 # Airflow is installed in the Dockerfile with its constraints file, not here.
 dependencies = [
     "dlt[s3,parquet]>=1.4",
+    # pyarrow requires numpy>=2; the Airflow base image ships numpy 1.26 with
+    # pandas 2.1, whose binaries are incompatible with numpy 2 — pin both.
+    "numpy>=2",
+    "pandas>=2.2.2,<3",
     "dbt-core>=1.9",
     "dbt-trino>=1.9",
     "trino>=0.330",

@@ -26,3 +26,4 @@ include/dbt/logs/
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+include/dbt/.user.yml

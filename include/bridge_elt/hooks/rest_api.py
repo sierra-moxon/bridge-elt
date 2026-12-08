@@ -1,67 +1,63 @@
-"""Ingest hook: a paginated JSON REST API.
+"""Ingest hook: a partner REST API, built on dlt's rest_api source.
+
+dlt's rest_api handles pagination (auto-detected, or declared), auth, and
+incremental cursors; this module adds a config builder for the common
+one-endpoint case. Pass ``paginator``/``params`` through for anything the
+defaults don't cover, or call ``dlt.sources.rest_api.rest_api_source`` with a
+full config directly.
 
 Example:
 
     import dlt
-    from bridge_elt.hooks.rest_api import rest_api_resource
+    from bridge_elt.hooks.rest_api import partner_rest_api
 
-    rows = rest_api_resource(
+    source = partner_rest_api(
         name="biosamples",
         base_url="https://api.partner.example.org",
         endpoint="biosamples",
+        token_env="NMDC_API_TOKEN",
     )
     pipeline = dlt.pipeline(..., dataset_name="raw_nmdc")
-    pipeline.run([rows], loader_file_format="parquet")
+    pipeline.run(source, loader_file_format="parquet")
 """
 
-from collections.abc import Iterator
+import os
 from typing import Any
 
-import dlt
-import requests
+from dlt.sources.rest_api import rest_api_source
 
 
-def fetch_page(
-    base_url: str, endpoint: str, page: int, per_page: int = 100, token: str | None = None
-) -> list[dict]:
-    """Fetch one page of results. Pure HTTP; easy to mock in tests."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    response = requests.get(
-        f"{base_url}/{endpoint}",
-        params={"page": page, "per_page": per_page},
-        headers=headers,
-        timeout=30,
-    )
-    response.raise_for_status()
-    return response.json()
-
-
-def paginate(
-    base_url: str, endpoint: str, per_page: int = 100, token: str | None = None
-) -> Iterator[dict]:
-    """Yield records across all pages until the API returns an empty page."""
-    page = 1
-    while True:
-        records = fetch_page(base_url, endpoint, page, per_page, token=token)
-        if not records:
-            return
-        yield from records
-        page += 1
-
-
-def rest_api_resource(
+def build_config(
     name: str,
     base_url: str,
     endpoint: str,
+    params: dict | None = None,
+    paginator: dict | None = None,
+    token_env: str | None = None,
     columns: dict | None = None,
     write_disposition: str = "replace",
-    per_page: int = 100,
-    token: str | None = None,
-) -> Any:
-    """A dlt resource over a paginated JSON REST API."""
+) -> dict:
+    """rest_api_source config for one endpoint.
 
-    @dlt.resource(name=name, write_disposition=write_disposition, columns=columns)
-    def api_rows() -> Iterator[dict]:
-        yield from paginate(base_url, endpoint, per_page=per_page, token=token)
+    paginator: a dlt paginator config, e.g. {"type": "page_number",
+    "base_page": 1, "total_path": None}; omitted, dlt auto-detects.
+    token_env: environment variable holding a bearer token.
+    """
+    client: dict = {"base_url": base_url}
+    if token_env:
+        client["auth"] = {"type": "bearer", "token": os.environ[token_env]}
+    if paginator:
+        client["paginator"] = paginator
+    resource: dict = {
+        "name": name,
+        "endpoint": {"path": endpoint, "params": params or {}},
+        "write_disposition": write_disposition,
+    }
+    if columns:
+        resource["columns"] = columns
+    return {"client": client, "resources": [resource]}
 
-    return api_rows
+
+def partner_rest_api(*args: Any, **kwargs: Any) -> Any:
+    """A dlt source over one paginated REST endpoint; see build_config."""
+    return rest_api_source(build_config(*args, **kwargs))

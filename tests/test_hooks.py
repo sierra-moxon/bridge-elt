@@ -23,9 +23,20 @@ def test_iter_rows_csv_and_tsv():
     assert tsv_rows == [{"id": "1", "name": "ada"}]
 
 
+def test_iter_rows_parquet():
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    buffer = io.BytesIO()
+    pq.write_table(pa.table({"id": [1, 2], "name": ["ada", "grace"]}), buffer)
+    buffer.seek(0)
+    rows = list(parsing.iter_rows("a.parquet", buffer))
+    assert rows == [{"id": 1, "name": "ada"}, {"id": 2, "name": "grace"}]
+
+
 def test_iter_rows_rejects_unknown_format():
     with pytest.raises(ValueError, match="unsupported format"):
-        list(parsing.iter_rows("a.parquet", io.BytesIO(b"")))
+        list(parsing.iter_rows("a.xml", io.BytesIO(b"")))
 
 
 # --- s3 ingest bucket --------------------------------------------------------
@@ -86,15 +97,31 @@ def test_fetch_bolus_sends_bearer_token(monkeypatch):
     assert captured["headers"]["Authorization"] == "Bearer sekrit"
 
 
-# --- paginated REST API ------------------------------------------------------
+# --- REST API ----------------------------------------------------------------
 
 
-def test_rest_api_paginate_stops_on_empty_page():
-    pages = {1: [{"id": 1}, {"id": 2}], 2: [{"id": 3}], 3: []}
+def test_rest_api_build_config(monkeypatch):
+    monkeypatch.setenv("PARTNER_TOKEN", "sekrit")
+    config = rest_api.build_config(
+        name="biosamples",
+        base_url="https://api.test",
+        endpoint="biosamples",
+        params={"per_page": 50},
+        paginator={"type": "page_number", "base_page": 1, "total_path": None},
+        token_env="PARTNER_TOKEN",
+        columns={"id": {"data_type": "text"}},
+    )
+    assert config["client"]["base_url"] == "https://api.test"
+    assert config["client"]["auth"] == {"type": "bearer", "token": "sekrit"}
+    assert config["client"]["paginator"]["type"] == "page_number"
+    resource = config["resources"][0]
+    assert resource["endpoint"] == {"path": "biosamples", "params": {"per_page": 50}}
+    assert resource["write_disposition"] == "replace"
+    assert resource["columns"] == {"id": {"data_type": "text"}}
 
-    def fake_fetch(base_url, endpoint, page, per_page=100, token=None):
-        return pages[page]
 
-    with patch.object(rest_api, "fetch_page", side_effect=fake_fetch):
-        records = list(rest_api.paginate("http://test", "things"))
-    assert [r["id"] for r in records] == [1, 2, 3]
+def test_partner_rest_api_returns_dlt_source():
+    source = rest_api.partner_rest_api(
+        name="things", base_url="https://api.test", endpoint="things"
+    )
+    assert "things" in source.resources

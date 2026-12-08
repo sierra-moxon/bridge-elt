@@ -36,6 +36,10 @@ codegen:
 test:
     uv run pytest -v
 
+# End-to-end test: start the local lakehouse, run both DAGs, assert row counts
+integration:
+    ./scripts/integration_test.sh
+
 # Lint and check formatting
 lint:
     uv run ruff check .
