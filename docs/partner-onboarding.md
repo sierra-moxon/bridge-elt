@@ -111,7 +111,7 @@ fail if undocumented.
    entry naming the partner's GitHub handles.
 3. If the partner's data needs BRIDGE classes not generated yet, add them to
    `TABLES` in `include/bridge_elt/schema_codegen.py` and run `just codegen`.
-4. **EL**: wire a hook into a dlt pipeline landing in `raw_<p>`, register the
+4. **EL**: wire a hook into a dlt pipeline writing to `raw_<p>`, register the
    Iceberg tables, emit a `lakehouse://raw/<p>` Dataset (copy
    `dags/bridge/load_bridge.py`).
 5. **T** (partner-owned): dbt models under `models/partners/<p>/` mapping

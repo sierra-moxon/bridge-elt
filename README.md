@@ -23,21 +23,26 @@ the layout, CODEOWNERS model, and the data contract.
 ## Quick start
 
 Requirements: Docker (with compose), [uv](https://docs.astral.sh/uv/),
-[just](https://github.com/casey/just), and a lakehouse to point at — either a
-real Starburst cluster or, for local development, the
-[lakehouse-elt-workshop](https://github.com/doe-bridge/lakehouse-elt-workshop)
-compose stack (Trino + S3) running on the same machine.
+[just](https://github.com/casey/just). No external lakehouse needed: the
+`local-lakehouse` compose profile bundles Trino and SeaweedFS (S3) with an
+Iceberg JDBC catalog.
 
 ```sh
-cp .env.example .env   # point TRINO_* and the S3 vars at your lakehouse
-just up                # build + start Airflow
+cp .env.example .env   # defaults target the bundled local lakehouse
+just up
 ```
 
-Airflow UI: <http://localhost:8080> (credentials from your `.env`).
+- Airflow UI: <http://localhost:8080> (credentials from your `.env`)
+- Trino UI: <http://localhost:8081>
+- SeaweedFS file browser: <http://localhost:8889> (browse the Parquet/Iceberg files)
+
 Unpause `load_bridge` — it writes Parquet to S3 and registers the Iceberg
-tables; when it finishes, `dbt_build_bridge` triggers automatically via the
+tables; when it finishes, `dbt_build_bridge` triggers via the
 `lakehouse://raw/bridge` dataset, regenerates from the schema, then runs
 `dbt run` and `dbt test`.
+
+For a Starburst cluster: set `TRINO_HOST`, `TRINO_PASSWORD`, `TRINO_AUTH=ldap`
+and the S3 vars in `.env`, then `just up-external` (Airflow only).
 
 For local development outside Docker:
 
@@ -52,35 +57,37 @@ just codegen   # regenerate dbt artifacts from the LinkML schema
 
 ```
 bridge-elt/
-├── pyproject.toml          # uv-managed; deps + dev deps + ruff/pytest config
-├── justfile                # just up / down / test / lint / codegen / dbt-run
-├── Dockerfile              # extends apache/airflow, installs bridge_elt
-├── docker-compose.yaml     # Airflow on LocalExecutor; data lives in Starburst
-├── .env.example            # every secret, documented, no real values
+├── pyproject.toml          # deps + ruff/pytest config
+├── justfile                # up / down / test / lint / codegen / dbt-run
+├── Dockerfile              # apache/airflow + bridge_elt
+├── docker-compose.yaml     # Airflow; local-lakehouse profile adds Trino + SeaweedFS
+├── local_env/              # Trino catalog config + Iceberg catalog init SQL
+├── .env.example            # all configuration, no real values
 ├── .github/CODEOWNERS      # platform group + per-partner ownership
 ├── docs/partner-onboarding.md  # partner layout, contract, test severity
 ├── dags/
-│   ├── common.py           # shared defaults: alert emails, retry policy, Assets
-│   ├── bridge/             # the schema-first reference pipeline
+│   ├── common.py           # shared defaults and Assets
+│   ├── bridge/             # reference pipeline
 │   │   ├── load_bridge.py          # EL: dlt → S3 Parquet → Iceberg add_files
 │   │   └── dbt_build_bridge.py     # T: codegen → dbt run → dbt test
-│   └── partners/           # one folder per ingest partner (nmdc/, emsl/, ...)
+│   └── partners/           # one folder per partner (nmdc/, emsl/, ...)
 ├── include/
-│   ├── bridge_elt/         # a real installable package: the actual logic
-│   │   ├── hooks/          #   reusable ingest hooks: s3_ingest, api_bolus, rest_api
-│   │   ├── sources/        #   dlt sources, one module each
-│   │   ├── partners/       #   per-partner EL wiring, owned via CODEOWNERS
-│   │   ├── pipelines.py    #   pipeline runners called from DAG tasks
-│   │   ├── lakehouse.py    #   Trino: Iceberg DDL + add_files registration
-│   │   └── schema_codegen.py  # LinkML schema → DDL/dbt sources/tests/contracts
-│   └── dbt/                # the dbt project (dbt-trino)
-│       ├── models/bridge/  #   GENERATED from the LinkML schema — do not edit
-│       ├── models/partners/ #  per-partner models
-│       └── tests/generated/ #  GENERATED singular constraint tests
+│   ├── bridge_elt/         # Python package
+│   │   ├── hooks/          #   ingest hooks: s3_ingest, api_bolus, rest_api
+│   │   ├── sources/        #   shared dlt sources
+│   │   ├── partners/       #   partner-owned EL code
+│   │   ├── pipelines.py    #   dlt pipeline runners
+│   │   ├── lakehouse.py    #   Iceberg DDL + add_files registration
+│   │   └── schema_codegen.py  # LinkML → DDL, dbt sources/tests/contracts
+│   └── dbt/                # dbt project (dbt-trino)
+│       ├── models/bridge/  #   generated — do not edit
+│       ├── models/partners/ #  partner-owned models
+│       └── tests/generated/ #  generated singular tests
 └── tests/
-    ├── test_dag_integrity.py   # catches DAG import errors/cycles in CI
-    ├── test_schema_codegen.py  # codegen unit tests + generated-file drift check
-    └── partners/               # per-partner tests
+    ├── test_dag_integrity.py
+    ├── test_schema_codegen.py  # includes generated-file drift check
+    ├── test_hooks.py
+    └── partners/               # partner-owned tests
 ```
 
 ## Schema-first transform

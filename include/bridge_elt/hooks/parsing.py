@@ -1,9 +1,6 @@
-"""Shared row parsing for ingest hooks: one file-like object in, dicts out.
-
-Format is chosen by file extension: .jsonl/.ndjson (JSON lines), .json (an
-array of objects), .csv, .tsv. Rows are yielded as plain dicts, untouched —
-raw layers stay raw; mapping onto the BRIDGE schema happens in the transform.
-"""
+"""Row parsing shared by the ingest hooks: one file-like object in, dicts out.
+Format is chosen by file extension: .jsonl/.ndjson, .json (array of objects),
+.csv, .tsv."""
 
 import csv
 import io

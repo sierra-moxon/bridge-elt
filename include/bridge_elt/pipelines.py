@@ -1,9 +1,8 @@
-"""Helpers for running dlt pipelines against the Starburst lakehouse.
+"""dlt pipeline runners.
 
-dlt extracts and writes Parquet to S3 (filesystem destination; bucket and
-credentials come from DESTINATION__FILESYSTEM__* env vars, never from code —
-see .env.example). Registration of those files as Iceberg tables happens in
-bridge_elt.lakehouse, as a separate step the DAG wires after the load.
+dlt writes Parquet to S3 (filesystem destination; configured via
+DESTINATION__FILESYSTEM__* env vars). bridge_elt.lakehouse registers the
+files as Iceberg tables in a separate step.
 """
 
 import dlt
@@ -12,11 +11,8 @@ from bridge_elt.sources.bridge_measurements import bridge_measurements
 
 
 def run_bridge_pipeline() -> str:
-    """Write BRIDGE measurements as Parquet to s3://<bucket_url>/raw_bridge/,
-    with column types hinted from the ber_central_schema LinkML schema.
-
-    Returns a human-readable load summary (small metadata — fine for XCom).
-    """
+    """Write measurement Parquet to <bucket_url>/raw_bridge/; returns a load
+    summary string."""
     pipeline = dlt.pipeline(
         pipeline_name="bridge_measurements",
         destination="filesystem",

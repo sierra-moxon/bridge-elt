@@ -4,33 +4,25 @@ version = "0.1.0"
 description = "ELT pipelines: dlt loads data in, dbt transforms it, Airflow orchestrates."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# Keep this list minimal: Airflow itself is installed in the Dockerfile with
-# its official constraints file, NOT here, because Airflow pins a huge set of
-# transitive dependencies that would fight with ours.
+# Airflow is installed in the Dockerfile with its constraints file, not here.
 dependencies = [
-    # dlt writes Parquet to S3; Trino/Starburst is the only engine that
-    # touches data after load.
     "dlt[s3,parquet]>=1.4",
     "dbt-core>=1.9",
     "dbt-trino>=1.9",
     "trino>=0.330",
     "requests>=2.32",
-    # The BRIDGE central LinkML schema — source of truth for destination tables.
-    # A normal PyPI dependency; until the package is published to PyPI, uv
-    # resolves it from GitHub via [tool.uv.sources] below.
+    # Until published to PyPI, resolved from GitHub via [tool.uv.sources].
     "ber-central-schema>=0.1",
     "linkml-runtime>=1.9",
     "pyyaml>=6.0",
 ]
 
 [project.scripts]
-# Regenerates the dbt sources/tests/contracts from the LinkML schema.
 bridge-elt-codegen = "bridge_elt.schema_codegen:main"
 
 [dependency-groups]
 dev = [
-    # Airflow is needed locally only for the DAG integrity test; in the
-    # containers it comes from the base image. Pinned to match the Dockerfile.
+    # For the DAG integrity test; pinned to the Dockerfile's Airflow.
     "apache-airflow==3.1.0",
     "pytest>=8.3",
     "ruff>=0.8",
@@ -51,8 +43,6 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# The actual logic lives in include/bridge_elt — a real installable package,
-# importable and unit-testable without Airflow.
 packages = ["include/bridge_elt"]
 
 [tool.ruff]

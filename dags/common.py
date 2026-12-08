@@ -1,16 +1,11 @@
-"""Cross-cutting defaults shared by every DAG.
-
-Alerting and retry policy change here, in one place — DAG files import from
-this module instead of redefining their own.
-"""
+"""Defaults shared by every DAG: retry policy, alerting, Assets."""
 
 import os
 from datetime import timedelta
 
 from airflow.sdk import Asset
 
-# Datasets/Assets used for DAG-to-DAG triggering: the producer DAG declares
-# one as an outlet on its final task; consumers use it as their schedule.
+# Producer DAGs declare these as outlets; consumer DAGs use them as schedules.
 RAW_BRIDGE_ASSET = Asset("lakehouse://raw/bridge")
 ANALYTICS_ASSET = Asset("lakehouse://analytics")
 

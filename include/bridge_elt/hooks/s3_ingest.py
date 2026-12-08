@@ -1,7 +1,6 @@
-"""Ingest hook: an agreed S3 ingest bucket the partner drops files into.
+"""Ingest hook: an S3 bucket the partner drops files into.
 
-The contract with the partner is the bucket/prefix and the file format —
-an agreed, named delivery, not access into their systems. Example:
+Example:
 
     import dlt
     from bridge_elt.hooks.s3_ingest import s3_ingest_resource
@@ -13,8 +12,7 @@ an agreed, named delivery, not access into their systems. Example:
     pipeline = dlt.pipeline(..., dataset_name="raw_emsl")
     pipeline.run([rows], loader_file_format="parquet")
 
-Credentials come from the environment (AWS_* / fsspec storage options),
-never from code.
+Credentials come from the environment (AWS_*) or storage_options.
 """
 
 from collections.abc import Iterator
@@ -31,8 +29,8 @@ def iter_bucket_rows(
     fs: Any | None = None,
     storage_options: dict | None = None,
 ) -> Iterator[dict]:
-    """Yield rows from every file matching a URL glob, tagging each row with
-    the file it came from (_source_file) for lineage and debugging."""
+    """Yield rows from every file matching a URL glob; each row carries the
+    file it came from as _source_file."""
     if fs is None:
         fs, path = fsspec.core.url_to_fs(glob_url, **(storage_options or {}))
     else:

@@ -1,10 +1,5 @@
-"""EL: load BRIDGE measurements into the Starburst lakehouse with dlt.
-
-Two steps: dlt writes Parquet to S3 with column hints generated from the
-ber_central_schema LinkML schema, then the files are registered as Iceberg
-tables (CREATE OR REPLACE TABLE from LinkML-generated DDL + add_files). The
-same schema drives the dbt contracts and tests downstream.
-"""
+"""EL: dlt writes measurement Parquet to S3, then the files are registered as
+Iceberg tables (LinkML-generated DDL + add_files)."""
 
 from datetime import datetime
 
@@ -24,6 +19,7 @@ from common import DEFAULT_ARGS, RAW_BRIDGE_ASSET
 def load_bridge():
     @task
     def run_dlt_load() -> str:
+        # Imports stay inside tasks; DAG files are parsed every ~30s.
         from bridge_elt.pipelines import run_bridge_pipeline
 
         return run_bridge_pipeline()

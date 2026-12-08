@@ -1,13 +1,6 @@
-"""BRIDGE measurements source.
-
-The dlt resource carries column hints generated from the ber_central_schema
-LinkML schema (see bridge_elt.schema_codegen.dlt_columns), so the raw table
-dlt creates physically matches the schema — same source of truth as the dbt
-contracts and tests on the transform side.
-
-The demo rows below stand in for a real extractor; replace ``demo_rows`` with
-a query against an actual source system and keep everything else.
-"""
+"""BRIDGE measurements source. Column hints come from the LinkML schema
+(schema_codegen.dlt_columns). DEMO_MEASUREMENTS stands in for an extractor
+against a source system."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -58,8 +51,7 @@ DEMO_MEASUREMENTS: list[dict] = [
 
 
 def full_rows(rows: list[dict], class_name: str = "Measurement") -> Iterator[dict]:
-    """Yield rows padded with None for every schema slot, so the destination
-    table always carries the full column set from the LinkML schema."""
+    """Yield rows padded with None for every slot of the class."""
     sv = load_schemaview()
     slots = [slot.name for slot in sv.class_induced_slots(class_name)]
     for row in rows:

@@ -1,5 +1,4 @@
-"""The one test every Airflow repo should have: catches import errors and
-cycles in DAG files before they ever hit the scheduler."""
+"""DAG files must import cleanly and form valid DAGs."""
 
 import os
 import sys
@@ -9,8 +8,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
 
-# DAG files import from `common` (sibling module in dags/) and from the
-# bridge_elt package in include/ — mirror the container's import paths.
+# Mirror the container's import paths: dags/ for `common`, include/ for bridge_elt.
 sys.path.insert(0, str(REPO_ROOT / "dags"))
 sys.path.insert(0, str(REPO_ROOT / "include"))
 
@@ -27,8 +25,7 @@ def test_no_import_errors():
 
 
 def test_dags_have_required_settings():
-    """Every DAG must opt out of backfills and overlapping runs unless it was
-    deliberately designed for them (see best-practices checklist)."""
+    """Every DAG sets catchup=False and max_active_runs=1."""
     from airflow.models import DagBag
 
     bag = DagBag(dag_folder=str(REPO_ROOT / "dags"), include_examples=False)

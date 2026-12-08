@@ -1,14 +1,9 @@
-"""Starburst/Trino lakehouse access.
-
-dlt writes Parquet to S3; these helpers register those files as Iceberg tables
-in the lakehouse (CREATE OR REPLACE TABLE from the LinkML-generated DDL, then
-``add_files``, which registers the Parquet without copying or rewriting it).
-Trino stays the only engine that touches data after load.
+"""Starburst/Trino access: register dlt's Parquet files as Iceberg tables
+(CREATE OR REPLACE TABLE from LinkML-generated DDL, then ``add_files``).
 
 Connection settings come from the environment (see .env.example): TRINO_HOST,
-TRINO_PORT, TRINO_USER, TRINO_PASSWORD (empty for unauthenticated local
-Trino), TRINO_CATALOG, and DESTINATION__FILESYSTEM__BUCKET_URL (shared with
-dlt, so registration always points at the prefix dlt wrote).
+TRINO_PORT, TRINO_USER, TRINO_PASSWORD, TRINO_CATALOG, and
+DESTINATION__FILESYSTEM__BUCKET_URL (shared with dlt).
 """
 
 import os
@@ -45,11 +40,8 @@ def table_location(dataset: str, table: str) -> str:
 
 def register_raw_tables(dataset: str, tables: dict[str, str] | None = None) -> list[str]:
     """Create/replace the Iceberg raw tables from the LinkML-generated DDL and
-    register dlt's Parquet files into them. Idempotent: rerunning replaces the
-    table and re-registers the current files.
-
-    Returns the fully qualified tables registered.
-    """
+    register dlt's Parquet files into them. Idempotent. Returns the fully
+    qualified tables registered."""
     sv = load_schemaview()
     tables = tables if tables is not None else TABLES
     catalog = os.environ.get("TRINO_CATALOG", "iceberg")

@@ -1,10 +1,6 @@
-# Safe to commit: every credential comes from the environment (see .env.example),
-# so this file contains names of variables, never values.
-#
-# Starburst/Trino lakehouse. For local development point TRINO_HOST at the
-# lakehouse-elt-workshop compose stack (plain HTTP, no password); for a real
-# Starburst cluster set TRINO_PASSWORD and TRINO_AUTH=ldap (dbt-trino then
-# connects over HTTPS).
+# Credentials come from the environment (see .env.example). Defaults match
+# the local-lakehouse profile; for a Starburst cluster set TRINO_PASSWORD and
+# TRINO_AUTH=ldap.
 bridge_elt:
   target: lakehouse
   outputs:

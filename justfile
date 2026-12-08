@@ -3,17 +3,22 @@
 default:
     @just --list
 
-# Build images and start the full Airflow + warehouse stack (UI at :8080)
+# Start Airflow (:8080) plus the local lakehouse: Trino (:8081), SeaweedFS S3
+# (:8333) and its file browser (:8889)
 up:
+    docker compose --profile local-lakehouse up --build -d
+
+# Start Airflow only, against an external Starburst cluster (set TRINO_* in .env)
+up-external:
     docker compose up --build -d
 
 # Stop the stack
 down:
-    docker compose down
+    docker compose --profile local-lakehouse down
 
-# Stop the stack and wipe all database volumes
+# Stop the stack and wipe all volumes (postgres, object store)
 nuke:
-    docker compose down -v
+    docker compose --profile local-lakehouse down -v
 
 # Tail logs for every service
 logs:

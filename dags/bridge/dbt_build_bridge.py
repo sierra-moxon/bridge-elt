@@ -1,10 +1,5 @@
-"""T: build the BRIDGE destination tables, schema-first.
-
-Triggered by the raw_bridge dataset. The first task regenerates the dbt
-sources, contracts and tests from the ber_central_schema LinkML schema, so the
-transform step can never drift from the schema; then dbt runs and tests only
-the models downstream of the raw_bridge source.
-"""
+"""T: regenerate dbt sources/contracts/tests from the LinkML schema, then
+dbt run + dbt test for models downstream of the raw_bridge source."""
 
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import dag

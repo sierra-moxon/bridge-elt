@@ -1,7 +1,6 @@
-"""Ingest hook: download a zipped file bolus from a partner API endpoint.
+"""Ingest hook: a zipped file bolus downloaded from a partner API endpoint.
 
-For partners that publish periodic exports as one zip (dumps, releases,
-report bundles). Example:
+Example:
 
     import dlt
     from bridge_elt.hooks.api_bolus import api_bolus_resource
@@ -38,8 +37,8 @@ def fetch_bolus(url: str, token_env: str | None = None, timeout: int = 300) -> b
 
 
 def iter_bolus_rows(zip_bytes: bytes, member_suffixes=SUPPORTED_SUFFIXES) -> Iterator[dict]:
-    """Yield rows from every supported member file inside the zip, tagging
-    each row with the member it came from (_source_member)."""
+    """Yield rows from every supported member file inside the zip; each row
+    carries the member it came from as _source_member."""
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
         for member in sorted(archive.namelist()):
             if member.endswith("/") or not member.lower().endswith(member_suffixes):

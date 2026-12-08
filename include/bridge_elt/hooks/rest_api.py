@@ -1,6 +1,6 @@
-"""Ingest hook: page through a partner's JSON REST API.
+"""Ingest hook: a paginated JSON REST API.
 
-For partners that expose records behind a paginated endpoint. Example:
+Example:
 
     import dlt
     from bridge_elt.hooks.rest_api import rest_api_resource

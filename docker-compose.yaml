@@ -1,11 +1,9 @@
-# Airflow 3 on LocalExecutor — the right call for a single-machine deployment.
-# One metadata DB (postgres), scheduler, api-server (UI on :8080),
-# dag-processor, triggerer, and a one-shot init container.
+# Airflow 3 on LocalExecutor: postgres (metadata), scheduler, api-server
+# (UI on :8080), dag-processor, triggerer, one-shot init container.
 #
-# The data lives in a Starburst lakehouse, not here: dlt writes Parquet to S3
-# and Trino/Starburst is the only engine that touches it afterwards. Point the
-# TRINO_*/S3 env vars at your Starburst cluster, or for local development at
-# the lakehouse-elt-workshop compose stack (Trino + S3), on this machine.
+# The `local-lakehouse` profile adds Trino + SeaweedFS with an Iceberg JDBC
+# catalog in postgres. `just up` starts it; `just up-external` starts Airflow
+# alone against a Starburst cluster configured via TRINO_*/S3 env vars.
 #
 # Usage: cp .env.example .env, edit it, then `just up`.
 
@@ -18,8 +16,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
-    # Starburst/Trino — read by dbt (include/dbt/profiles.yml) and by the
-    # Iceberg registration helper (include/bridge_elt/lakehouse.py).
+    # Read by dbt (include/dbt/profiles.yml) and bridge_elt/lakehouse.py.
     TRINO_HOST: ${TRINO_HOST}
     TRINO_PORT: ${TRINO_PORT:-8080}
     TRINO_USER: ${TRINO_USER:-bridge-elt}
@@ -28,13 +25,14 @@ x-airflow-common: &airflow-common
     TRINO_CATALOG: ${TRINO_CATALOG:-iceberg}
     TRINO_SCHEMA: ${TRINO_SCHEMA:-analytics}
     LAKEHOUSE_RAW_LOCATION: ${LAKEHOUSE_RAW_LOCATION:-}
-    # S3 staging area dlt writes Parquet into (dlt filesystem destination).
+    # dlt filesystem destination (S3).
     DESTINATION__FILESYSTEM__BUCKET_URL: ${DESTINATION__FILESYSTEM__BUCKET_URL}
     DESTINATION__FILESYSTEM__CREDENTIALS__AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
     DESTINATION__FILESYSTEM__CREDENTIALS__AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
     DESTINATION__FILESYSTEM__CREDENTIALS__ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+    # SeaweedFS does not implement the newest AWS checksum headers.
+    AWS_REQUEST_CHECKSUM_CALCULATION: ${AWS_REQUEST_CHECKSUM_CALCULATION:-when_required}
   volumes:
-    # Mount code for development: edit locally, scheduler picks it up live.
     - ./dags:/opt/airflow/dags
     - ./plugins:/opt/airflow/plugins
     - ./include:/opt/airflow/include
@@ -53,11 +51,65 @@ services:
       POSTGRES_DB: airflow
     volumes:
       - postgres-db-volume:/var/lib/postgresql/data
+      # Creates the `lakehouse` DB (Iceberg JDBC catalog) on first init.
+      - ./local_env/postgres/init-lakehouse.sql:/docker-entrypoint-initdb.d/init-lakehouse.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "airflow"]
       interval: 10s
       retries: 5
       start_period: 5s
+    restart: always
+
+  # --- local-lakehouse profile -----------------------------------------------
+  # S3-compatible object store; `mini` creates the bucket at startup.
+  seaweedfs:
+    profiles: ["local-lakehouse"]
+    image: chrislusf/seaweedfs:4.53
+    command: [mini, -dir=/data, -ip=seaweedfs, -ip.bind=0.0.0.0, -s3.port.iceberg=0, -s3.port.lance=0]
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      S3_BUCKET: bridge-elt
+    ports:
+      - "127.0.0.1:8889:8888"   # file browser UI
+      - "127.0.0.1:8333:8333"   # S3 endpoint (for tools on the host)
+    volumes:
+      - seaweed-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -T 3 -O /dev/null http://127.0.0.1:8333/healthz
+          && wget -q -T 3 -O /dev/null http://127.0.0.1:8888/buckets/bridge-elt/
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 10s
+    restart: always
+
+  # Trino with an Iceberg JDBC catalog in the postgres `lakehouse` database.
+  trino:
+    profiles: ["local-lakehouse"]
+    image: trinodb/trino:484
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      POSTGRES_PASSWORD: airflow
+    ports:
+      - "127.0.0.1:8081:8080"   # Trino UI/API on the host (8080 is Airflow's)
+    volumes:
+      - ./local_env/trino:/etc/trino:ro
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
     restart: always
 
   airflow-apiserver:
@@ -139,3 +191,4 @@ services:
 
 volumes:
   postgres-db-volume:
+  seaweed-data:

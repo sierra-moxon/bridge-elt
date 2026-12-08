@@ -74,8 +74,7 @@ def test_singular_tests_cover_ranges_patterns_and_conditions(sv):
 
 
 def test_demo_rows_satisfy_generated_constraints(sv):
-    """The demo measurements must pass the same constraints the generated
-    dbt tests enforce, so the stack comes up green."""
+    """Demo rows must satisfy the constraints the generated tests enforce."""
     from bridge_elt.sources.bridge_measurements import DEMO_MEASUREMENTS, full_rows
 
     value_slots = [
