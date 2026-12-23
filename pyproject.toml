@@ -10,9 +10,11 @@ dependencies = [
     "dbt-trino>=1.9",
     "trino>=0.330",
     "requests>=2.32",
-    # Until published to PyPI, resolved from GitHub via [tool.uv.sources].
-    "ber-central-schema>=0.1",
+    "bridge-central-schema>=0.1.0rc1",
     "linkml-runtime>=1.9",
+    # Imported directly (the schema package's generated pydantic datamodel);
+    # declared here rather than relied on transitively.
+    "pydantic>=2",
     "pyyaml>=6.0",
 ]
 
@@ -26,10 +28,6 @@ dev = [
     "ruff>=0.8",
     "pre-commit>=4.0",
 ]
-
-[tool.uv.sources]
-# TODO: delete this section once ber-central-schema is published to PyPI.
-ber-central-schema = { git = "https://github.com/doe-bridge/bridge-central-schema.git" }
 
 [tool.uv]
 # libcst >1.8.6 ships no macOS x86_64 wheel, forcing a Rust build locally.

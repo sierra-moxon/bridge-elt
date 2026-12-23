@@ -34,7 +34,7 @@ run:
 test:
     {{compose_run}} --no-deps pipeline pytest -v
 
-# Regenerate dbt sources/contracts/tests from the ber_central_schema LinkML schema
+# Regenerate dbt sources/contracts/tests from the bridge_central_schema LinkML schema
 codegen:
     {{compose_run}} --no-deps pipeline bridge-elt-codegen --dbt-dir dbt
 

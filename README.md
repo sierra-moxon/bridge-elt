@@ -93,9 +93,8 @@ bridge-elt/
 
 ## Schema-first transform
 
-[ber_central_schema](https://github.com/doe-bridge/bridge-central-schema) is a
-normal PyPI-style dependency (resolved from GitHub via `[tool.uv.sources]` only
-until it is published to PyPI). One `SchemaView` walk in
+[bridge_central_schema](https://github.com/doe-bridge/bridge-central-schema) is a
+normal PyPI dependency (`bridge-central-schema`). One `SchemaView` walk in
 `src/bridge_elt/schema_codegen.py` generates, per class in its `TABLES` map:
 
 | LinkML construct | Enforced by |
