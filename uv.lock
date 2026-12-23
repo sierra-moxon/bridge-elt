@@ -142,14 +142,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ber-central-schema"
-version = "0.0.0.post66.dev0+6391352"
-source = { git = "https://github.com/doe-bridge/bridge-central-schema.git#639135292798e0d570f1501449e31dc7cb578cbf" }
-dependencies = [
-    { name = "linkml-runtime" },
-]
-
-[[package]]
 name = "botocore"
 version = "1.43.117"
 source = { registry = "https://pypi.org/simple" }
@@ -164,15 +156,29 @@ wheels = [
 ]
 
 [[package]]
+name = "bridge-central-schema"
+version = "0.1.0rc1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "linkml-runtime" },
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/46/76/3e51b4ff395c274818bc14a27dcc8e9cd65e0e8efc9ec2c5688c6ac4c302/bridge_central_schema-0.1.0rc1.tar.gz", hash = "sha256:3d2d818041dc9d909d8a50a12aa9d58e78e637f2d2da9c8e8ac4f03cb806a3c7", size = 710184, upload-time = "2026-12-23T20:16:04.109Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e8/46/1b9e5256002c7f3738e433c5c86aa472d327df92b368ae82f1bf1392d62b/bridge_central_schema-0.1.0rc1-py3-none-any.whl", hash = "sha256:857c11f125578dc826a35dbc9fdf2ec730799a862437c14207f0e00ee0679768", size = 190771, upload-time = "2026-12-23T20:16:03.03Z" },
+]
+
+[[package]]
 name = "bridge-elt"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
-    { name = "ber-central-schema" },
+    { name = "bridge-central-schema" },
     { name = "dbt-core" },
     { name = "dbt-trino" },
     { name = "dlt", extra = ["parquet", "s3"] },
     { name = "linkml-runtime" },
+    { name = "pydantic" },
     { name = "pyyaml" },
     { name = "requests" },
     { name = "trino" },
@@ -187,11 +193,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ber-central-schema", git = "https://github.com/doe-bridge/bridge-central-schema.git" },
+    { name = "bridge-central-schema", specifier = ">=0.1.0rc1" },
     { name = "dbt-core", specifier = ">=1.9" },
     { name = "dbt-trino", specifier = ">=1.9" },
     { name = "dlt", extras = ["s3", "parquet"], specifier = ">=1.4" },
     { name = "linkml-runtime", specifier = ">=1.9" },
+    { name = "pydantic", specifier = ">=2" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.32" },
     { name = "trino", specifier = ">=0.330" },

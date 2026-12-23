@@ -15,6 +15,25 @@ def sv():
     return cg.load_schemaview()
 
 
+def test_schema_yaml_ships_inside_the_package():
+    """The LinkML YAML must resolve from the installed bridge_central_schema
+    package itself, not from a path outside the import."""
+    from importlib.resources import files
+
+    resource = files("bridge_central_schema") / "schema" / "bridge_central_schema.yaml"
+    assert resource.is_file()
+    schema = cg.load_schemaview().schema
+    assert schema.name == "bridge-central-schema"
+
+
+def test_pydantic_datamodel_is_importable():
+    """The generated pydantic serialization ships with the package."""
+    from bridge_central_schema.datamodel import bridge_central_schema_pydantic as pyd
+    from pydantic import BaseModel
+
+    assert issubclass(pyd.Measurement, BaseModel)
+
+
 def induced_slot(sv, class_name, slot_name):
     return next(s for s in sv.class_induced_slots(class_name) if s.name == slot_name)
 
